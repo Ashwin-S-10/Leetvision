@@ -9,12 +9,16 @@ const userDashboard = document.getElementById('user-dashboard');
 const authFormElement = document.getElementById('auth-form');
 const emailInput = document.getElementById('email');
 const passwordInput = document.getElementById('password');
+const togglePasswordBtn = document.getElementById('toggle-password');
+const eyeIcon = document.getElementById('eye-icon');
+const eyeOffIcon = document.getElementById('eye-off-icon');
 const submitBtn = document.getElementById('submit-btn');
 const errorMessage = document.getElementById('error-message');
 const successMessage = document.getElementById('success-message');
 const userEmail = document.getElementById('user-email');
 const logoutBtn = document.getElementById('logout-btn');
 const gotoSignupBtn = document.getElementById('goto-signup');
+const createAccountLinkBtn = document.getElementById('create-account-link');
 const showSigninBtn = document.getElementById('show-signin');
 const backToTutorialBtn = document.getElementById('back-to-tutorial');
 const openWebsiteBtn = document.getElementById('open-website');
@@ -27,15 +31,45 @@ const AUTH_KEYS = [
     'refresh_token',
     'user_email'
 ];
+const SAVED_CREDENTIALS_KEY = 'saved_credentials';
 
 let currentUser = null;
 let currentToken = null;
 
-// Remove only authentication keys, leaving other storage intact
+// Remove only authentication keys, leaving saved credentials intact
 async function clearAuthData() {
     await chrome.storage.local.remove(AUTH_KEYS);
     currentToken = null;
     currentUser = null;
+}
+
+async function getSavedCredentials() {
+    const result = await chrome.storage.local.get([SAVED_CREDENTIALS_KEY]);
+    const saved = result?.[SAVED_CREDENTIALS_KEY];
+    if (saved?.email && saved?.password) {
+        return saved;
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.credentials?.get) {
+        try {
+            const cred = await navigator.credentials.get({ password: true, mediation: 'optional' });
+            if (cred?.id && cred?.password) {
+                return { email: cred.id, password: cred.password };
+            }
+        } catch {
+            // Credential Management API may be restricted in extension popups
+        }
+    }
+
+    return null;
+}
+
+function resetPasswordVisibility() {
+    passwordInput.type = 'password';
+    eyeIcon.style.display = 'block';
+    eyeOffIcon.style.display = 'none';
+    togglePasswordBtn.setAttribute('aria-label', 'Show password');
+    togglePasswordBtn.setAttribute('title', 'Show password');
 }
 
 // Backend authentication helper
@@ -90,7 +124,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             if (!accessToken || !authUser) {
-                showTutorial();
+                await showTutorial();
                 return;
             }
 
@@ -133,11 +167,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // 3. Token expired and cannot be refreshed; clean up auth data only
             await clearAuthData();
-            showTutorial();
+            await showTutorial();
         });
     } catch {
-        showTutorial();
+        await showTutorial();
     }
+});
+
+// Password visibility toggle
+togglePasswordBtn.addEventListener('click', () => {
+    const isHidden = passwordInput.type === 'password';
+    passwordInput.type = isHidden ? 'text' : 'password';
+    eyeIcon.style.display = isHidden ? 'none' : 'block';
+    eyeOffIcon.style.display = isHidden ? 'block' : 'none';
+    togglePasswordBtn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+    togglePasswordBtn.setAttribute('title', isHidden ? 'Hide password' : 'Show password');
 });
 
 // Button event listeners
@@ -145,12 +189,16 @@ gotoSignupBtn.addEventListener('click', () => {
     chrome.tabs.create({ url: CONFIG.WEBSITE_URL });
 });
 
-showSigninBtn.addEventListener('click', () => {
-    showSigninForm();
+createAccountLinkBtn.addEventListener('click', () => {
+    chrome.tabs.create({ url: CONFIG.WEBSITE_URL });
 });
 
-backToTutorialBtn.addEventListener('click', () => {
-    showTutorial();
+showSigninBtn.addEventListener('click', async () => {
+    await showSigninForm();
+});
+
+backToTutorialBtn.addEventListener('click', async () => {
+    await showTutorial();
 });
 
 openWebsiteBtn.addEventListener('click', () => {
@@ -212,8 +260,18 @@ async function handleSignIn(email, password) {
         authenticated_user: JSON.stringify(user),
         access_token_expires_at: tokenExpiresAt,
         user_email: user?.email || email,
-        refresh_token: response.refresh_token
+        refresh_token: response.refresh_token,
+        [SAVED_CREDENTIALS_KEY]: { email, password }
     });
+
+    if (typeof window.PasswordCredential !== 'undefined' && navigator.credentials?.store) {
+        try {
+            const credential = new window.PasswordCredential({ id: email, password });
+            await navigator.credentials.store(credential);
+        } catch {
+            // Ignore if Credential Management API is unavailable
+        }
+    }
 
     currentToken = response.access_token;
     currentUser = user;
@@ -236,7 +294,7 @@ logoutBtn.addEventListener('click', async () => {
         // Proceed with local storage cleanup regardless of network error
     } finally {
         await clearAuthData();
-        showTutorial();
+        await showTutorial();
     }
 });
 
@@ -271,12 +329,19 @@ function showTutorial() {
     clearMessages();
 }
 
-function showSigninForm() {
+async function showSigninForm() {
     loading.style.display = 'none';
     setupTutorial.style.display = 'none';
     signinForm.style.display = 'block';
     userDashboard.style.display = 'none';
+    resetPasswordVisibility();
     clearMessages();
+
+    const saved = await getSavedCredentials();
+    if (saved) {
+        emailInput.value = saved.email;
+        passwordInput.value = saved.password;
+    }
 }
 
 function showDashboard(user) {

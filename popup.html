@@ -147,6 +147,127 @@
             color: rgba(156, 163, 175, 0.5);
         }
 
+        .password-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .password-wrapper input {
+            padding-right: 34px;
+        }
+
+        .toggle-password-btn {
+            position: absolute;
+            right: 6px;
+            width: auto;
+            padding: 4px;
+            margin: 0;
+            background: transparent;
+            border: none;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+        }
+
+        .toggle-password-btn:hover {
+            color: var(--text);
+            transform: none;
+            box-shadow: none;
+        }
+
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 4px 0 12px;
+            font-size: 11px;
+            color: var(--muted);
+            cursor: pointer;
+            font-weight: 400;
+        }
+
+        .checkbox-row input[type="checkbox"] {
+            width: 14px;
+            height: 14px;
+            padding: 0;
+            margin: 0;
+            accent-color: var(--accent);
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .saved-account-card {
+            background: var(--card-bg);
+            border: 1px solid rgba(247, 198, 90, 0.3);
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 12px;
+        }
+
+        .saved-account-info {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            margin-bottom: 8px;
+        }
+
+        .saved-account-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--accent);
+            font-weight: 600;
+        }
+
+        .saved-account-email {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text);
+            word-break: break-all;
+        }
+
+        .saved-account-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .saved-account-actions button {
+            margin-bottom: 0;
+        }
+
+        .saved-account-actions .btn-secondary {
+            width: auto;
+            padding: 8px 12px;
+        }
+
+        .auth-footer {
+            text-align: center;
+            font-size: 11px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+
+        .inline-link-btn {
+            width: auto;
+            display: inline;
+            padding: 0;
+            margin: 0;
+            background: transparent;
+            color: var(--accent);
+            font-size: 11px;
+            font-weight: 600;
+            border: none;
+        }
+
+        .inline-link-btn:hover {
+            text-decoration: underline;
+            transform: none;
+            box-shadow: none;
+        }
+
         button {
             width: 100%;
             padding: 8px 12px;
@@ -349,6 +470,7 @@
         <!-- Setup Tutorial (for new users) -->
         <div id="setup-tutorial" style="display: none;">
             <h2>Welcome to LeetVision</h2>
+
             <div class="tutorial-card">
                 <div class="step">
                     <div class="step-number">1</div>
@@ -374,7 +496,7 @@
             </div>
 
             <button id="goto-signup" class="link-button" style="margin-bottom: 8px;">
-                <span>Sign Up</span>
+                <span>Create Account</span>
             </button>
 
             <button id="show-signin">Sign In</button>
@@ -389,17 +511,36 @@
             <form id="auth-form">
                 <div class="form-group">
                     <label for="email">Email</label>
-                    <input type="email" id="email" autocomplete="off" required>
+                    <input type="email" id="email" name="email" autocomplete="username" required>
                 </div>
                 <div class="form-group">
                     <label for="password">Password</label>
-                    <input type="password" id="password" autocomplete="off" required>
+                    <div class="password-wrapper">
+                        <input type="password" id="password" name="password" autocomplete="current-password" required>
+                        <button type="button" id="toggle-password" class="toggle-password-btn" aria-label="Show password" title="Show password">
+                            <svg id="eye-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                            <svg id="eye-off-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                                <line x1="1" y1="1" x2="23" y2="23"></line>
+                            </svg>
+                        </button>
+                    </div>
                 </div>
+
                 <div id="error-message" class="error" style="display: none;"></div>
                 <div id="success-message" class="success" style="display: none;"></div>
 
                 <button type="submit" id="submit-btn">Sign In</button>
             </form>
+
+            <div class="auth-footer">
+                <span>New to Leetvision?</span>
+                <button type="button" id="create-account-link" class="inline-link-btn">Create account</button>
+            </div>
         </div>
 
         <!-- User Dashboard -->

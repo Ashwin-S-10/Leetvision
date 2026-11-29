@@ -1,10 +1,164 @@
 // UI components and notifications for Leetvision extension
 
-function displayAnalysisResults(result, language) {
+function extractRevisionDate(result, analysis) {
+  const candidates = [
+    result?.due_date,
+    result?.body?.due_date,
+    result?.dueDate,
+    result?.next_due_date,
+    result?.nextDueDate,
+    result?.next_review_date,
+    result?.nextReviewDate,
+    result?.revision_date,
+    result?.revisionDate,
+    result?.scheduled_for,
+    result?.scheduledFor,
+    result?.next_review,
+    result?.nextReview,
+    result?.review_date,
+    result?.reviewDate,
+    result?.next_revision_date,
+    result?.nextRevisionDate,
+    result?.submission?.due_date,
+    result?.submission?.next_due_date,
+    result?.submission?.next_review_date,
+    result?.submission?.revision_date,
+    result?.revision?.due_date,
+    result?.revision?.next_due_date,
+    result?.revision?.next_review_date,
+    result?.revision?.scheduled_for,
+    analysis?.due_date,
+    analysis?.next_due_date,
+    analysis?.next_review_date,
+    analysis?.revision_date,
+    analysis?.scheduled_for
+  ];
+
+  const raw = candidates.find(v => v !== null && v !== undefined && String(v).trim().length > 0);
+  if (!raw) return null;
+
+  const trimmed = String(raw).trim();
+  const ymdMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const parsed = ymdMatch
+    ? new Date(Number(ymdMatch[1]), Number(ymdMatch[2]) - 1, Number(ymdMatch[3]))
+    : new Date(trimmed);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return trimmed;
+  }
+
+  return parsed.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+}
+
+function appendFormattedInline(parent, text) {
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+    }
+
+    const token = match[0];
+    if (token.startsWith('**') && token.endsWith('**')) {
+      const strong = document.createElement('strong');
+      strong.textContent = token.slice(2, -2);
+      parent.appendChild(strong);
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      const code = document.createElement('code');
+      code.textContent = token.slice(1, -1);
+      parent.appendChild(code);
+    }
+
+    lastIndex = tokenRegex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+  }
+}
+
+function normalizeInlineListMarkers(text) {
+  return text
+    .replace(/([.!?:;])\s+[-*•]\s+/g, '$1\n- ')
+    .replace(/\s+•\s+/g, '\n- ')
+    .replace(/([.!?:;])\s+(\d+[.)])\s+/g, '$1\n$2 ');
+}
+
+function renderFormattedText(container, value, fallback) {
+  container.textContent = '';
+
+  let lines;
+  if (Array.isArray(value)) {
+    lines = value.map(item => `- ${String(item)}`).join('\n').split(/\r?\n/);
+  } else {
+    const rawText = typeof value === 'string' && value.trim().length > 0 ? value.trim() : fallback;
+    lines = normalizeInlineListMarkers(rawText).split(/\r?\n/);
+  }
+
+  let currentList = null;
+  let currentListType = null;
+
+  const flushList = () => {
+    if (currentList) {
+      container.appendChild(currentList);
+      currentList = null;
+      currentListType = null;
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList();
+      continue;
+    }
+
+    const bulletMatch = line.match(/^[-*•]\s+(.+)$/);
+    const orderedMatch = line.match(/^\d+[.)]\s+(.+)$/);
+
+    if (bulletMatch) {
+      if (currentListType !== 'ul') {
+        flushList();
+        currentList = document.createElement('ul');
+        currentListType = 'ul';
+      }
+      const li = document.createElement('li');
+      appendFormattedInline(li, bulletMatch[1]);
+      currentList.appendChild(li);
+    } else if (orderedMatch) {
+      if (currentListType !== 'ol') {
+        flushList();
+        currentList = document.createElement('ol');
+        currentListType = 'ol';
+      }
+      const li = document.createElement('li');
+      appendFormattedInline(li, orderedMatch[1]);
+      currentList.appendChild(li);
+    } else {
+      flushList();
+      const p = document.createElement('p');
+      appendFormattedInline(p, line);
+      container.appendChild(p);
+    }
+  }
+
+  flushList();
+}
+
+function displayAnalysisResults(result) {
   document.querySelectorAll('.leetcode-analysis-root').forEach(el => el.remove());
 
   const analysis = result.analysis || {};
-  const displayLang = result.language || (language && language.length <= 25 && !language.includes('{') ? language : 'Auto-detected');
+  const revisionDate = extractRevisionDate(result, analysis);
+  const websiteUrl = (typeof CONFIG !== 'undefined' && CONFIG.WEBSITE_URL)
+    ? CONFIG.WEBSITE_URL
+    : 'https://www.leetvision.tech';
 
   // Root container
   const root = document.createElement('div');
@@ -21,17 +175,14 @@ function displayAnalysisResults(result, language) {
           <h2>Code Analysis</h2>
         </div>
         <button class="close-icon-btn" title="Close" aria-label="Close">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
         </button>
       </div>
 
-      <div class="card">
-        <div class="label">Language</div>
-        <div class="value" data-field="language"></div>
-      </div>
+      <div class="revision-note" data-field="revision-note"></div>
 
       <div class="card">
         <div class="label">Approach</div>
@@ -65,14 +216,28 @@ function displayAnalysisResults(result, language) {
       </div>
 
       <div class="footer">
-        <button class="close-footer-btn">Close Analysis</button>
+        <button class="close-footer-btn">Close</button>
       </div>
     </div>
   `;
 
-  // Safely populate all dynamic JSON response fields strictly as text (XSS-safe)
-  root.querySelector('[data-field="language"]').textContent = displayLang;
-  root.querySelector('[data-field="approach"]').textContent = analysis.approach || 'Analysis approach not available';
+  // Populate revision schedule note safely
+  const revisionNoteEl = root.querySelector('[data-field="revision-note"]');
+  const displayDueDate = revisionDate || '<due date>';
+  revisionNoteEl.appendChild(document.createTextNode(`Scheduled for Revision on ${displayDueDate} in `));
+  const siteLink = document.createElement('a');
+  siteLink.href = websiteUrl;
+  siteLink.target = '_blank';
+  siteLink.rel = 'noopener noreferrer';
+  siteLink.textContent = 'leetvision.tech';
+  revisionNoteEl.appendChild(siteLink);
+
+  // Safely populate all dynamic JSON response fields (XSS-safe)
+  renderFormattedText(
+    root.querySelector('[data-field="approach"]'),
+    analysis.approach,
+    'Analysis approach not available'
+  );
   root.querySelector('[data-field="time-complexity"]').textContent = analysis.time_complexity || 'N/A';
   root.querySelector('[data-field="space-complexity"]').textContent = analysis.space_complexity || 'N/A';
 
@@ -81,8 +246,16 @@ function displayAnalysisResults(result, language) {
   correctnessEl.style.fontWeight = '500';
   correctnessEl.textContent = analysis.correctness ? 'Code appears to be correct' : 'Code may have issues';
 
-  root.querySelector('[data-field="mistakes"]').textContent = analysis.mistakes || 'No specific issues identified';
-  root.querySelector('[data-field="improvements"]').textContent = analysis.improvements || 'No specific improvements suggested';
+  renderFormattedText(
+    root.querySelector('[data-field="mistakes"]'),
+    analysis.mistakes,
+    'No specific issues identified'
+  );
+  renderFormattedText(
+    root.querySelector('[data-field="improvements"]'),
+    analysis.improvements,
+    'No specific improvements suggested'
+  );
 
   // Inject styles
   const style = document.createElement('style');
@@ -112,7 +285,7 @@ function displayAnalysisResults(result, language) {
     }
     .leetcode-header {
       display: flex; justify-content: space-between; align-items: flex-start;
-      margin-bottom: 16px; padding-bottom: 14px;
+      margin-bottom: 12px; padding-bottom: 14px;
       border-bottom: 1px solid #1c2128;
     }
     .leetcode-eyebrow {
@@ -124,6 +297,25 @@ function displayAnalysisResults(result, language) {
     .leetcode-header h2 {
       margin: 0; font-size: 17px; font-weight: 600;
       color: #f0f3f6; letter-spacing: -0.01em;
+    }
+    .revision-note {
+      background: rgba(247, 198, 90, 0.08);
+      border: 1px solid rgba(247, 198, 90, 0.28);
+      color: #f7c65a;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.4;
+      padding: 9px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    .revision-note a {
+      color: #fbd378;
+      font-weight: 600;
+      text-decoration: underline;
+    }
+    .revision-note a:hover {
+      color: #ffe39e;
     }
     .close-icon-btn {
       background: #161b22; border: 1px solid #21262d; color: #8b949e;
@@ -145,7 +337,26 @@ function displayAnalysisResults(result, language) {
     }
     .value { font-size: 13.5px; font-weight: 600; color: #f0f3f6; }
     .monospace { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12.5px; }
-    .text { font-size: 13px; line-height: 1.5; color: #c9d1d9; }
+    .text { font-size: 13px; line-height: 1.6; color: #c9d1d9; }
+    .text p { margin: 0 0 8px 0; }
+    .text p:last-child { margin-bottom: 0; }
+    .leetcode-popup .text ul, .leetcode-popup .text ol { margin: 4px 0 8px 0; padding-left: 20px; }
+    .leetcode-popup .text ul { list-style-type: disc; list-style-position: outside; }
+    .leetcode-popup .text ol { list-style-type: decimal; list-style-position: outside; }
+    .leetcode-popup .text ul:last-child, .leetcode-popup .text ol:last-child { margin-bottom: 0; }
+    .leetcode-popup .text li { display: list-item; margin-bottom: 5px; }
+    .leetcode-popup .text li::marker { color: #7d8590; }
+    .leetcode-popup .text li:last-child { margin-bottom: 0; }
+    .text strong { color: #f0f3f6; font-weight: 600; }
+    .text code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      background: #1c2128;
+      color: #e6edf3;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid #2b313a;
+    }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .row .card { margin-bottom: 10px; }
     .footer {
@@ -163,8 +374,8 @@ function displayAnalysisResults(result, language) {
   `;
   document.head.appendChild(style);
 
-  // Add close behavior
-  root.querySelectorAll('.close-icon-btn, .close-footer-btn, .leetcode-overlay').forEach(btn => {
+  // Close only when user clicks a close button
+  root.querySelectorAll('.close-icon-btn, .close-footer-btn').forEach(btn => {
     btn.addEventListener('click', () => root.remove());
   });
 
@@ -179,9 +390,6 @@ function displayAnalysisResults(result, language) {
     popup.style.opacity = '1';
     popup.style.transform = 'scale(1)';
   });
-
-  // Auto remove after 30s
-  setTimeout(() => root.remove(), 30000);
 }
 
 function showNotification(message, type = 'info') {
