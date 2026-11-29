@@ -223,14 +223,18 @@ function displayAnalysisResults(result) {
 
   // Populate revision schedule note safely
   const revisionNoteEl = root.querySelector('[data-field="revision-note"]');
-  const displayDueDate = revisionDate || '<due date>';
-  revisionNoteEl.appendChild(document.createTextNode(`Scheduled for Revision on ${displayDueDate} in `));
-  const siteLink = document.createElement('a');
-  siteLink.href = websiteUrl;
-  siteLink.target = '_blank';
-  siteLink.rel = 'noopener noreferrer';
-  siteLink.textContent = 'leetvision.tech';
-  revisionNoteEl.appendChild(siteLink);
+  if (revisionDate) {
+    revisionNoteEl.appendChild(document.createTextNode(`Scheduled for Revision on ${revisionDate} in `));
+    const siteLink = document.createElement('a');
+    siteLink.href = websiteUrl;
+    siteLink.target = '_blank';
+    siteLink.rel = 'noopener noreferrer';
+    siteLink.textContent = 'leetvision.tech';
+    revisionNoteEl.appendChild(siteLink);
+  } else {
+    // The API sends no date until a problem has been solved
+    revisionNoteEl.remove();
+  }
 
   // Safely populate all dynamic JSON response fields (XSS-safe)
   renderFormattedText(

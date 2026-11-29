@@ -31,37 +31,17 @@ const AUTH_KEYS = [
     'refresh_token',
     'user_email'
 ];
-const SAVED_CREDENTIALS_KEY = 'saved_credentials';
+// Pre-release builds stored the password under this key; it is only ever removed now
+const LEGACY_CREDENTIALS_KEY = 'saved_credentials';
 
 let currentUser = null;
 let currentToken = null;
 
-// Remove only authentication keys, leaving saved credentials intact
+// Remove only authentication keys, leaving other storage intact
 async function clearAuthData() {
     await chrome.storage.local.remove(AUTH_KEYS);
     currentToken = null;
     currentUser = null;
-}
-
-async function getSavedCredentials() {
-    const result = await chrome.storage.local.get([SAVED_CREDENTIALS_KEY]);
-    const saved = result?.[SAVED_CREDENTIALS_KEY];
-    if (saved?.email && saved?.password) {
-        return saved;
-    }
-
-    if (typeof navigator !== 'undefined' && navigator.credentials?.get) {
-        try {
-            const cred = await navigator.credentials.get({ password: true, mediation: 'optional' });
-            if (cred?.id && cred?.password) {
-                return { email: cred.id, password: cred.password };
-            }
-        } catch {
-            // Credential Management API may be restricted in extension popups
-        }
-    }
-
-    return null;
 }
 
 function resetPasswordVisibility() {
@@ -97,6 +77,9 @@ async function authRequest(endpoint, body = {}, token = null) {
 // Check for existing session on load
 document.addEventListener('DOMContentLoaded', async () => {
     showLoading();
+
+    // Not awaited, so a failed cleanup cannot block sign-in
+    chrome.storage.local.remove(LEGACY_CREDENTIALS_KEY).catch(() => {});
 
     try {
         chrome.storage.local.get([
@@ -260,18 +243,8 @@ async function handleSignIn(email, password) {
         authenticated_user: JSON.stringify(user),
         access_token_expires_at: tokenExpiresAt,
         user_email: user?.email || email,
-        refresh_token: response.refresh_token,
-        [SAVED_CREDENTIALS_KEY]: { email, password }
+        refresh_token: response.refresh_token
     });
-
-    if (typeof window.PasswordCredential !== 'undefined' && navigator.credentials?.store) {
-        try {
-            const credential = new window.PasswordCredential({ id: email, password });
-            await navigator.credentials.store(credential);
-        } catch {
-            // Ignore if Credential Management API is unavailable
-        }
-    }
 
     currentToken = response.access_token;
     currentUser = user;
@@ -294,6 +267,7 @@ logoutBtn.addEventListener('click', async () => {
         // Proceed with local storage cleanup regardless of network error
     } finally {
         await clearAuthData();
+        passwordInput.value = '';
         await showTutorial();
     }
 });
@@ -336,12 +310,6 @@ async function showSigninForm() {
     userDashboard.style.display = 'none';
     resetPasswordVisibility();
     clearMessages();
-
-    const saved = await getSavedCredentials();
-    if (saved) {
-        emailInput.value = saved.email;
-        passwordInput.value = saved.password;
-    }
 }
 
 function showDashboard(user) {
